@@ -89,6 +89,9 @@ namespace PingGuard
         [DataMember(Order = 26)]
         public int PopupMaxItems { get; set; }
 
+        [DataMember(Order = 27)]
+        public bool AutoClearWindowsNotification { get; set; }
+
         public AppConfig()
         {
             SetDefaults();
@@ -144,6 +147,7 @@ namespace PingGuard
             FlashChromeTaskbar = true;
             PopupCorner = "BottomRight";
             PopupMaxItems = 4;
+            AutoClearWindowsNotification = true;
         }
 
         public static AppConfig CreateDefault()
@@ -180,6 +184,7 @@ namespace PingGuard
             copy.FlashChromeTaskbar = FlashChromeTaskbar;
             copy.PopupCorner = PopupCorner;
             copy.PopupMaxItems = PopupMaxItems;
+            copy.AutoClearWindowsNotification = AutoClearWindowsNotification;
             return copy;
         }
 

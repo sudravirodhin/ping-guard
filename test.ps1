@@ -18,7 +18,8 @@ Write-Host '=== 2. --help ==='
 $helpOut = (& $exe --help | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "--help failed ($LASTEXITCODE)" }
 if ($helpOut -notmatch '--self-test' -or $helpOut -notmatch '--status' -or
-    $helpOut -notmatch '--silence-chrome' -or $helpOut -notmatch '--restore-chrome') {
+    $helpOut -notmatch '--silence-chrome' -or $helpOut -notmatch '--restore-chrome' -or
+    $helpOut -notmatch '--clear-chrome-tray') {
     throw '--help output missing expected flags'
 }
 Write-Host 'PASS: --help'
@@ -26,7 +27,7 @@ Write-Host 'PASS: --help'
 Write-Host '=== 3. --version ==='
 $verOut = (& $exe --version | Out-String).Trim()
 if ($LASTEXITCODE -ne 0) { throw "--version failed ($LASTEXITCODE)" }
-if ($verOut -notmatch '^PingGuard 1\.0\.0 \(') {
+if ($verOut -notmatch '^PingGuard 1\.0\.1 \(') {
     throw "Unexpected --version output: $verOut"
 }
 Write-Host "PASS: --version ($verOut)"
@@ -60,11 +61,13 @@ try {
         throw "Expected config.json at $cfgPath"
     }
     $rawCfg = Get-Content -LiteralPath $cfgPath -Raw
-    if (($rawCfg -split "\r?\n").Count -lt 10 -or $rawCfg -notmatch '"AllowedOrigins": \[\]' -or $rawCfg -notmatch '"AllowAllChromeSites": true') {
+    if (($rawCfg -split "\r?\n").Count -lt 10 -or $rawCfg -notmatch '"AllowedOrigins": \[\]' -or
+        $rawCfg -notmatch '"AllowAllChromeSites": true' -or $rawCfg -notmatch '"AutoClearWindowsNotification": true') {
         throw "Expected indented public default config.json, got:`n$rawCfg"
     }
     $cfg = $rawCfg | ConvertFrom-Json
     if (-not $cfg.AllowAllChromeSites -or $cfg.AllowedOrigins.Count -ne 0 -or
+        -not $cfg.AutoClearWindowsNotification -or
         $cfg.CoalesceWindowSec -ne 10 -or $cfg.PromptRepeatIntervalSec -ne 90) {
         throw "Unexpected config defaults: AllowAll=$($cfg.AllowAllChromeSites) Coalesce=$($cfg.CoalesceWindowSec) PromptRepeat=$($cfg.PromptRepeatIntervalSec)"
     }

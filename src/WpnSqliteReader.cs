@@ -41,6 +41,9 @@ namespace PingGuard
         public DateTime ArrivalUtc;
         public long DataVersion;
         public string DedupeKey;
+        public string LaunchArgs;
+        public string Tag;
+        public string Group;
     }
 
     public static class WpnSqliteReader
@@ -523,6 +526,9 @@ namespace PingGuard
                 result.OriginHost = "Chrome";
                 result.ArrivalUtc = DateTime.UtcNow;
                 result.DedupeKey = string.Empty;
+                result.LaunchArgs = string.Empty;
+                result.Tag = string.Empty;
+                result.Group = string.Empty;
                 return result;
             }
 
@@ -531,6 +537,9 @@ namespace PingGuard
             result.PrimaryId = row.PrimaryId ?? "Chrome";
             result.DataVersion = row.DataVersion;
             result.ArrivalUtc = SafeFileTimeToUtc(row.ArrivalTime);
+            result.Tag = row.Tag ?? string.Empty;
+            result.Group = row.Group ?? string.Empty;
+            result.LaunchArgs = string.Empty;
             result.DedupeKey = string.Format("{0}|{1}|{2}|{3}",
                 row.Id,
                 row.ArrivalTime,
@@ -559,6 +568,7 @@ namespace PingGuard
                         XmlAttribute launchAttr = toastNode.Attributes["launch"];
                         if (launchAttr != null && !string.IsNullOrEmpty(launchAttr.Value))
                         {
+                            result.LaunchArgs = launchAttr.Value;
                             ParseLaunchAttribute(launchAttr.Value, result);
                         }
                     }
@@ -662,10 +672,23 @@ namespace PingGuard
             }
 
             string[] pipeTokens = launch.Split('|');
+            if (pipeTokens.Length >= 6 && (pipeTokens[1] == "0" || pipeTokens[1] == "1") && string.IsNullOrEmpty(target.ProfileName))
+            {
+                string candidateProfile = pipeTokens[2].Trim();
+                if (!string.IsNullOrEmpty(candidateProfile) &&
+                    !candidateProfile.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !candidateProfile.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                    candidateProfile.Length <= 64)
+                {
+                    target.ProfileName = candidateProfile;
+                }
+            }
             if (pipeTokens.Length >= 2 && string.IsNullOrEmpty(target.ProfileName))
             {
                 string candidateProfile = pipeTokens[1].Trim();
                 if (!string.IsNullOrEmpty(candidateProfile) &&
+                    candidateProfile != "0" &&
+                    candidateProfile != "1" &&
                     !candidateProfile.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                     !candidateProfile.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
                     candidateProfile.Length <= 64)

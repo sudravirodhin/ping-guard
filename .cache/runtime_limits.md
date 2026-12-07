@@ -1,5 +1,5 @@
 # Runtime Limits & Concurrency Hazards
-Sources: `build.ps1`, `src/Config.cs`, `src/WpnSqliteReader.cs`, `src/Win32Focus.cs`, `src/SoundEngine.cs`, `src/PingEngine.cs`, `src/PopupForm.cs`, `src/TrayApp.cs`, `src/Program.cs`
+Sources: `build.ps1`, `src/Config.cs`, `src/WpnSqliteReader.cs`, `src/ChromeToastBridge.cs`, `src/Win32Focus.cs`, `src/SoundEngine.cs`, `src/PingEngine.cs`, `src/PopupForm.cs`, `src/TrayApp.cs`, `src/Program.cs`
 
 ## 1. Compiler & Platform Ceiling
 - **Compiler:** Windows built-in `csc.exe` v4.0.30319 (`Framework64` with `Framework` fallback) compiled with `/platform:anycpu` (`MSIL`), `/warn:4`, `/warnaserror+`.
@@ -15,6 +15,9 @@ Sources: `build.ps1`, `src/Config.cs`, `src/WpnSqliteReader.cs`, `src/Win32Focus
 | WPN DB row ordering | Never filter by `Order > lastOrder`; dedupe `(Id, ArrivalTime, DataVersion, Fnv1a(Payload))` | SQLite `INTEGER PRIMARY KEY` reuses `Order=1` when Action Center empties | `src/WpnSqliteReader.cs`, `src/PingEngine.cs` |
 | Toast XML parsing | `XmlDocument` with `XmlResolver = null` + strip BOM & trailing `\0` | External DTD/XXE risk or parse failure on null-padded BLOBs | `src/WpnSqliteReader.cs` |
 | Popup non-activation | `ShowWithoutActivation => true`, `WS_EX_NOACTIVATE \| WS_EX_TOPMOST \| WS_EX_TOOLWINDOW`, `WM_MOUSEACTIVATE => MA_NOACTIVATE (3)` | Clicking Snooze/Dismiss steals focus from active editor/browser | `src/PopupForm.cs` |
+| WinRT `IInspectable` COM | Declare 3 `IInspectable` slots (`GetIids`, `GetRuntimeClassName`, `GetTrustLevel`) first | Calling `get_History` / `IToastNotificationHistory` crashes or shifts vtable under `.NET 4.0` | `src/ChromeToastBridge.cs` |
+| WinRT `RoInitialize` | Accept `S_OK`, `S_FALSE` (`RoUninitialize`), and `RPC_E_CHANGED_MODE` (skip uninit) | STA WinForms vs MTA worker calls fail or uninitialize foreign apartment | `src/ChromeToastBridge.cs` |
+| 64-bit CLSID from x86 | Read `RegistryView.Registry64` & `Registry32`; retry `CLSCTX_ACTIVATE_64_BIT_SERVER` | 32-bit WOW64 build misses 64-bit Chrome `LocalServer32` | `src/ChromeToastBridge.cs` |
 | Tray tooltip `NotifyIcon.Text` | Hard max `63` chars | Truncate before assign or WinForms throws `ArgumentOutOfRangeException` | `src/TrayApp.cs` |
 | `events.log` rotation | Max `262144` B (`MaxLogBytes`), keep `300` lines under `_logSync` | Multi-thread append/truncate race | `src/PingEngine.cs` |
 

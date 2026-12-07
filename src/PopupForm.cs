@@ -199,8 +199,11 @@ namespace PingGuard
             _btnOpenChrome.Location = new Point(S(10), S(7));
             _btnOpenChrome.Click += delegate
             {
-                _engine.FocusBestChromeAndAcknowledge(null, null);
-                HideCard();
+                _engine.ActivateAlertAndAcknowledge(null);
+                if (_engine.GetSnapshot().PendingCount == 0)
+                {
+                    HideCard();
+                }
             };
 
             _btnSnooze = CreateFooterButton("Snooze 5m", Color.FromArgb(51, 65, 85), S(96));
@@ -418,6 +421,11 @@ namespace PingGuard
             string bodyPreview = string.IsNullOrEmpty(alert.Body)
                 ? alert.OriginHost
                 : alert.Body.Replace('\r', ' ').Replace('\n', ' ');
+            if (!string.IsNullOrEmpty(alert.ProfileName) &&
+                !string.Equals(alert.ProfileName, "Default", StringComparison.OrdinalIgnoreCase))
+            {
+                bodyPreview = string.Format("[{0}] {1}", alert.ProfileName, bodyPreview);
+            }
             if (bodyPreview.Length > 130)
             {
                 bodyPreview = bodyPreview.Substring(0, 127) + "...";
@@ -438,12 +446,14 @@ namespace PingGuard
             row.Controls.Add(lblAge);
             row.Controls.Add(lblBody);
 
-            string targetHost = alert.OriginHost;
-            string targetTitle = alert.Title;
+            string targetKey = alert.AlertKey;
             EventHandler clickHandler = delegate
             {
-                _engine.FocusBestChromeAndAcknowledge(targetHost, targetTitle);
-                HideCard();
+                _engine.ActivateAlertAndAcknowledge(targetKey);
+                if (_engine.GetSnapshot().PendingCount == 0)
+                {
+                    HideCard();
+                }
             };
             EventHandler enterHandler = delegate { row.BackColor = _bgRowHover; };
             EventHandler leaveHandler = delegate { row.BackColor = _bgRow; };

@@ -72,8 +72,11 @@ namespace PingGuard
             _ackItem = new ToolStripMenuItem("Acknowledge Pending (0)");
             _ackItem.Click += delegate { _engine.AcknowledgeAll("Tray menu"); };
 
+            ToolStripMenuItem clearTrayItem = new ToolStripMenuItem("Clear Chrome Notification Tray");
+            clearTrayItem.Click += delegate { _engine.ClearWindowsChromeNotifications(); };
+
             _focusChromeItem = new ToolStripMenuItem("Focus Chrome");
-            _focusChromeItem.Click += delegate { _engine.FocusBestChromeAndAcknowledge(null, null); };
+            _focusChromeItem.Click += delegate { _engine.ActivateAlertAndAcknowledge(null); };
 
             ToolStripMenuItem snoozeRoot = new ToolStripMenuItem("Snooze");
             ToolStripMenuItem snooze5 = new ToolStripMenuItem("5 minutes");
@@ -161,6 +164,7 @@ namespace PingGuard
             };
 
             menu.Items.Add(_ackItem);
+            menu.Items.Add(clearTrayItem);
             menu.Items.Add(_focusChromeItem);
             menu.Items.Add(snoozeRoot);
             menu.Items.Add(new ToolStripSeparator());
@@ -200,8 +204,11 @@ namespace PingGuard
             EngineSnapshot snap = _engine.GetSnapshot();
             if (snap.PendingCount > 0)
             {
-                _engine.FocusBestChromeAndAcknowledge(null, null);
-                _popupForm.HideCard();
+                _engine.ActivateAlertAndAcknowledge(null);
+                if (_engine.GetSnapshot().PendingCount == 0)
+                {
+                    _popupForm.HideCard();
+                }
             }
             else
             {

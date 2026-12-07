@@ -12,7 +12,7 @@ const SKIP_DIRS = new Set([
   '.git', '.hg', '.svn', '.cache', 'node_modules', 'target', 'dist', 'build',
   'out', '.next', '.venv', 'venv', '__pycache__', 'bin', 'obj',
 ]);
-const HELPER_PATH_HINT = /(?:^|\/)(?:utils?|helpers?|shared|common|lib|config\w*|wpn\w*|win32\w*|sound\w*)(?:\/|_|\.)/i;
+const HELPER_PATH_HINT = /(?:^|\/)(?:utils?|helpers?|shared|common|lib|config\w*|wpn\w*|win32\w*|sound\w*|chrome\w*)(?:\/|_|\.)/i;
 const LIFECYCLE_EXPORTS = new Set([
   'init', 'setup', 'reset', 'clear', 'create', 'destroy', 'show', 'hide',
   'toggle', 'update', 'tick', 'sync', 'render', 'draw', 'main', 'new',

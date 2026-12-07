@@ -52,6 +52,7 @@ namespace PingGuard
         private ComboBox _cmbPopupCorner;
         private NumericUpDown _numPopupMaxItems;
         private CheckBox _chkFlashTaskbar;
+        private CheckBox _chkAutoClearWindows;
         private NumericUpDown _numDefaultSnoozeMin;
         private CheckBox _chkAutoStart;
 
@@ -479,27 +480,34 @@ namespace PingGuard
             _chkFlashTaskbar = new CheckBox();
             _chkFlashTaskbar.Text = "Flash Chrome taskbar icon on pending alert";
             _chkFlashTaskbar.AutoSize = true;
-            _chkFlashTaskbar.Margin = new Padding(0, S(2), 0, S(6));
+            _chkFlashTaskbar.Margin = new Padding(0, S(2), 0, S(2));
             pg.Controls.Add(_chkFlashTaskbar, 0, 1);
             pg.SetColumnSpan(_chkFlashTaskbar, 4);
+
+            _chkAutoClearWindows = new CheckBox();
+            _chkAutoClearWindows.Text = "Auto-clear handled Chrome notifications from Windows Notification Center";
+            _chkAutoClearWindows.AutoSize = true;
+            _chkAutoClearWindows.Margin = new Padding(0, S(2), 0, S(6));
+            pg.Controls.Add(_chkAutoClearWindows, 0, 2);
+            pg.SetColumnSpan(_chkAutoClearWindows, 4);
 
             _cmbPopupCorner = MakeCombo(new string[] { "BottomRight", "TopRight", "BottomLeft", "TopLeft" });
             _numPopupMaxItems = MakeNumeric(1, 8);
             _numDefaultSnoozeMin = MakeNumeric(1, 120);
 
-            pg.Controls.Add(MakeLabel("Popup corner:"), 0, 2);
-            pg.Controls.Add(_cmbPopupCorner, 1, 2);
-            pg.Controls.Add(MakeLabel("Max popup items:"), 2, 2);
-            pg.Controls.Add(_numPopupMaxItems, 3, 2);
+            pg.Controls.Add(MakeLabel("Popup corner:"), 0, 3);
+            pg.Controls.Add(_cmbPopupCorner, 1, 3);
+            pg.Controls.Add(MakeLabel("Max popup items:"), 2, 3);
+            pg.Controls.Add(_numPopupMaxItems, 3, 3);
 
-            pg.Controls.Add(MakeLabel("Default snooze (minutes):"), 0, 3);
-            pg.Controls.Add(_numDefaultSnoozeMin, 1, 3);
+            pg.Controls.Add(MakeLabel("Default snooze (minutes):"), 0, 4);
+            pg.Controls.Add(_numDefaultSnoozeMin, 1, 4);
 
             _chkAutoStart = new CheckBox();
             _chkAutoStart.Text = "Start PingGuard automatically with Windows";
             _chkAutoStart.AutoSize = true;
             _chkAutoStart.Margin = new Padding(0, S(4), 0, 0);
-            pg.Controls.Add(_chkAutoStart, 0, 4);
+            pg.Controls.Add(_chkAutoStart, 0, 5);
             pg.SetColumnSpan(_chkAutoStart, 4);
 
             return page;
@@ -658,6 +666,7 @@ namespace PingGuard
             SelectComboItem(_cmbPopupCorner, cfg.PopupCorner);
             _numPopupMaxItems.Value = cfg.PopupMaxItems;
             _chkFlashTaskbar.Checked = cfg.FlashChromeTaskbar;
+            _chkAutoClearWindows.Checked = cfg.AutoClearWindowsNotification;
             _numDefaultSnoozeMin.Value = cfg.DefaultSnoozeMinutes;
             _chkAutoStart.Checked = ConfigStore.IsAutoStartEnabled();
 
@@ -770,6 +779,7 @@ namespace PingGuard
             updated.PopupCorner = _cmbPopupCorner.SelectedItem != null ? _cmbPopupCorner.SelectedItem.ToString() : "BottomRight";
             updated.PopupMaxItems = (int)_numPopupMaxItems.Value;
             updated.FlashChromeTaskbar = _chkFlashTaskbar.Checked;
+            updated.AutoClearWindowsNotification = _chkAutoClearWindows.Checked;
             updated.DefaultSnoozeMinutes = (int)_numDefaultSnoozeMin.Value;
 
             try

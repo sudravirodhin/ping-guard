@@ -24,7 +24,9 @@ Lightweight **Windows-only** native tray utility + CLI that hooks into Google Ch
 ## Features
 
 - **Per-site Allowlist / Mutelist & Watch-All Mode:** Watches all Chrome-permitted notification origins by default (disable **Watch ALL Chrome sites** in Settings to restrict to an explicit allowlist, with wildcard `*.domain` support, plus `MutedOrigins`).
-- **Burst Coalescing & Escalation:** Merges rapid bursts from the same site within `CoalesceWindowSec` (`10s` default) and immediately escalates if an update turns into a prompt.
+- **Native Click-Through to Exact Conversation & Profile:** Clicking a notification row (or **Open Chrome**) invokes Chrome's `INotificationActivationCallback` COM handler (`notification_helper.exe`, with `chrome.exe --notification-launch-id` fallback) using the toast's launch payload—switching to the right Chrome profile, tab, and conversation.
+- **Per-Conversation Coalescing & Escalation:** Merges rapid bursts from the same site/profile/title within `CoalesceWindowSec` (`10s` default) while keeping distinct conversations separately clickable, and immediately escalates if an update turns into a prompt.
+- **Auto-Clear Windows Notification Center:** Automatically removes handled Chrome toasts from Windows Notification Center via `ToastNotificationManager.History` (`AutoClearWindowsNotification`, enabled by default) so alerts don't stack up in the Windows tray, plus a **Clear Chrome Notification Tray** menu command.
 - **Built-in Synthesized Chimes + Custom `.wav`:** Volume-scaled 16-bit 44.1 kHz PCM chimes (`Rise`, `SoftChime`, `DoublePing`, `GentleTap`) or custom `.wav` files.
 - **Gentle Repeat Reminders & Snooze:** Configurable repeat intervals (`90s` up to `10x` for Prompts, off by default for Updates) and 5/15/30-minute snoozing from the popup or tray menu.
 - **4-State System Tray Bell Icon:** Sky-blue (watching), amber (pending update), coral-red (pending prompt), slate-gray (paused or snoozed), plus optional Chrome taskbar flashing (`FlashWindowEx`).
@@ -73,7 +75,8 @@ PingGuard.exe --list-recent        # List active Chrome toasts currently in wpnd
 PingGuard.exe --check-config       # Validate, save, and summarize config.json
 PingGuard.exe --silence-chrome     # Disable Chrome Windows banners & sounds (keeps Notification Center ON)
 PingGuard.exe --restore-chrome     # Restore default Chrome Windows banner & sound settings
-PingGuard.exe --self-test          # Run non-destructive parser/filter/audio/SQLite checks
+PingGuard.exe --clear-chrome-tray  # Clear stacked Chrome notifications from Windows Notification Center
+PingGuard.exe --self-test          # Run non-destructive parser/filter/audio/SQLite/COM checks
 PingGuard.exe --test-sound prompt  # Play configured prompt/update/repeat chime and exit
 PingGuard.exe --version            # Show version, architecture, Windows NT, and CLR details
 PingGuard.exe --help               # Show CLI options
@@ -82,7 +85,7 @@ PingGuard.exe --help               # Show CLI options
 ## Configuration
 
 Settings and event history are stored under `%APPDATA%\PingGuard\`:
-- `config.json` — site allow/mute rules (`AllowAllChromeSites`, `AllowedOrigins`, `MutedOrigins` supporting `*.domain` and subdomains for web chats, AI tools, CI/monitoring dashboards), `PromptKeywords`, chime presets/custom `.wav` paths, `SoundVolumePercent`, repeat intervals, `CoalesceWindowSec`, focus suppression/auto-acknowledge, and popup corner.
+- `config.json` — site allow/mute rules (`AllowAllChromeSites`, `AllowedOrigins`, `MutedOrigins` supporting `*.domain` and subdomains for web chats, AI tools, CI/monitoring dashboards), `PromptKeywords`, chime presets/custom `.wav` paths, `SoundVolumePercent`, repeat intervals, `CoalesceWindowSec`, `AutoClearWindowsNotification`, focus suppression/auto-acknowledge, and popup corner.
 - `events.log` — compact log of captured, coalesced, suppressed, and acknowledged alerts (automatically rotated above 256 KB).
 
 ---

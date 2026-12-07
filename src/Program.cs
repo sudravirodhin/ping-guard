@@ -66,6 +66,10 @@ namespace PingGuard
                 {
                     return RunWpnCli(RestoreChromeNotifications);
                 }
+                if (flag == "--clear-chrome-tray")
+                {
+                    return RunWpnCli(ClearChromeTray);
+                }
                 if (flag == "--self-test")
                 {
                     return RunWithConsole(RunSelfTest);
@@ -223,6 +227,7 @@ namespace PingGuard
             Console.WriteLine("  --check-config                 Validate, save, and summarize config.json");
             Console.WriteLine("  --silence-chrome               Turn off Chrome banners & sounds in Windows Settings (keeps Notification Center ON)");
             Console.WriteLine("  --restore-chrome               Restore default Chrome Windows notification banner & sound settings");
+            Console.WriteLine("  --clear-chrome-tray            Clear stacked Chrome notifications from Windows Notification Center");
             Console.WriteLine("  --self-test                    Run non-destructive parser/filter/audio/SQLite checks");
             Console.WriteLine("  --test-sound <prompt|update|repeat>  Play configured alert chime and exit");
             Console.WriteLine("  -v, --version                  Show version and platform details");
@@ -254,9 +259,12 @@ namespace PingGuard
                 cfg.Enabled, cfg.AllowAllChromeSites, cfg.WatchChromePwas, cfg.CoalesceWindowSec));
             Console.WriteLine("AllowedOrigins: " + (cfg.AllowedOrigins.Count > 0 ? string.Join(", ", cfg.AllowedOrigins.ToArray()) : "(none)"));
             Console.WriteLine("MutedOrigins:   " + (cfg.MutedOrigins.Count > 0 ? string.Join(", ", cfg.MutedOrigins.ToArray()) : "(none)"));
-            Console.WriteLine(string.Format("SoundEnabled={0} | Vol={1}% | PromptRepeat={2}s/{3}x | UpdateRepeat={4}s/{5}x | Popup={6} ({7})",
+            Console.WriteLine(string.Format("SoundEnabled={0} | Vol={1}% | PromptRepeat={2}s/{3}x | UpdateRepeat={4}s/{5}x | Popup={6} ({7}) | AutoClearWinTray={8}",
                 cfg.SoundEnabled, cfg.SoundVolumePercent, cfg.PromptRepeatIntervalSec, cfg.PromptMaxRepeats,
-                cfg.UpdateRepeatIntervalSec, cfg.UpdateMaxRepeats, cfg.ShowPopupCard, cfg.PopupCorner));
+                cfg.UpdateRepeatIntervalSec, cfg.UpdateMaxRepeats, cfg.ShowPopupCard, cfg.PopupCorner, cfg.AutoClearWindowsNotification));
+            Guid activatorClsid;
+            bool hasClsid = ChromeToastBridge.TryResolveChromeActivatorClsid("Chrome", out activatorClsid);
+            Console.WriteLine("Chrome Activator: " + (hasClsid ? activatorClsid.ToString("B") : "(not found; will use chrome.exe fallback)"));
             return readable ? 0 : 1;
         }
 
@@ -308,6 +316,17 @@ namespace PingGuard
             return 0;
         }
 
+        private static int ClearChromeTray()
+        {
+            AppConfig cfg = ConfigStore.LoadOrCreate();
+            using (PingEngine engine = new PingEngine(cfg))
+            {
+                int cleared = engine.ClearWindowsChromeNotifications();
+                Console.WriteLine(string.Format("Cleared Chrome Windows Notification Center ({0} handler(s)).", cleared));
+            }
+            return 0;
+        }
+
         private static int RunTestSound(string kind)
         {
             AppConfig cfg = ConfigStore.LoadOrCreate();
@@ -346,13 +365,16 @@ namespace PingGuard
                 Console.WriteLine("PASS: Windows 10/11 + winsqlite3 compatibility");
             }
 
-            // 2. Chrome toast XML parsing
-            string xml = "<toast launch=\"0|Default|0|https://chat.example.com/app|notif_42\"><visual><binding template=\"ToastGeneric\"><text>WebAssistant</text><text>Action required: Approve command?</text><text>Line two details</text><text placement=\"attribution\">via chat.example.com</text></binding></visual></toast>";
+            // 2. Chrome toast XML parsing (real 7-token launch format + Tag/Group/LaunchArgs)
+            string launchPayload = "0|0|Profile 1|Chrome|0|https://chat.example.com/app|p#https://chat.example.com/#1agent-finished-abc";
+            string xml = "<toast launch=\"" + launchPayload + "\"><visual><binding template=\"ToastGeneric\"><text>WebAssistant</text><text>Action required: Approve command?</text><text>Line two details</text><text placement=\"attribution\">via chat.example.com</text></binding></visual></toast>";
             WpnNotificationRow row = new WpnNotificationRow();
             row.Order = 7;
             row.Id = 42;
             row.PrimaryId = "Chrome";
             row.Type = "toast";
+            row.Tag = "tag_sample_42";
+            row.Group = "Notifications";
             row.ArrivalTime = DateTime.UtcNow.ToFileTimeUtc();
             row.DataVersion = 1;
             row.Payload = Encoding.UTF8.GetBytes(xml);
@@ -362,9 +384,13 @@ namespace PingGuard
             {
                 failures.Add("XML OriginHost mismatch: " + parsed.OriginHost);
             }
-            if (parsed.ProfileName != "Default")
+            if (parsed.ProfileName != "Profile 1")
             {
-                failures.Add("XML ProfileName mismatch: " + parsed.ProfileName);
+                failures.Add("XML ProfileName mismatch (expected 'Profile 1'): " + parsed.ProfileName);
+            }
+            if (parsed.LaunchArgs != launchPayload || parsed.Tag != "tag_sample_42" || parsed.Group != "Notifications")
+            {
+                failures.Add("LaunchArgs/Tag/Group preservation failed");
             }
             if (parsed.Attribution != "chat.example.com")
             {
@@ -378,7 +404,7 @@ namespace PingGuard
             {
                 failures.Add("Empty DedupeKey");
             }
-            Console.WriteLine("PASS: Chrome Toast XML parser");
+            Console.WriteLine("PASS: Chrome Toast XML parser (LaunchArgs/Tag/Group/Profile)");
 
             // 3. Prompt vs Update classification
             AppConfig cfg = AppConfig.CreateDefault();
@@ -476,6 +502,27 @@ namespace PingGuard
             else
             {
                 Console.WriteLine("PASS: Live wpndatabase.db readable (" + WpnSqliteReader.GetSqliteVersion() + ")");
+            }
+
+            // 6. WinRT ToastNotificationManager.History COM factory & Chrome activator check (non-destructive)
+            string winRtDetail;
+            if (!ChromeToastBridge.VerifyWinRtHistoryAvailable(out winRtDetail))
+            {
+                failures.Add("WinRT ToastNotificationManager.History check failed: " + winRtDetail);
+            }
+            else
+            {
+                Console.WriteLine("PASS: " + winRtDetail);
+            }
+
+            Guid chromeClsid;
+            if (!ChromeToastBridge.TryResolveChromeActivatorClsid("Chrome", out chromeClsid))
+            {
+                failures.Add("Chrome ToastActivator CLSID not found in registry");
+            }
+            else
+            {
+                Console.WriteLine("PASS: Chrome ToastActivator CLSID resolved (" + chromeClsid.ToString("B") + ")");
             }
 
             if (failures.Count > 0)

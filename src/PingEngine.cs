@@ -14,11 +14,16 @@ namespace PingGuard
 
     public sealed class PendingAlert
     {
+        public string AlertKey;
+        public string PrimaryId;
         public string OriginHost;
         public string OriginUrl;
         public string ProfileName;
         public string Title;
         public string Body;
+        public string LaunchArgs;
+        public string Tag;
+        public string Group;
         public AlertCategory Category;
         public DateTime FirstArrivalUtc;
         public DateTime LastArrivalUtc;
@@ -29,11 +34,16 @@ namespace PingGuard
         public PendingAlert Clone()
         {
             PendingAlert copy = new PendingAlert();
+            copy.AlertKey = AlertKey;
+            copy.PrimaryId = PrimaryId;
             copy.OriginHost = OriginHost;
             copy.OriginUrl = OriginUrl;
             copy.ProfileName = ProfileName;
             copy.Title = Title;
             copy.Body = Body;
+            copy.LaunchArgs = LaunchArgs;
+            copy.Tag = Tag;
+            copy.Group = Group;
             copy.Category = Category;
             copy.FirstArrivalUtc = FirstArrivalUtc;
             copy.LastArrivalUtc = LastArrivalUtc;
@@ -234,10 +244,21 @@ namespace PingGuard
         {
             IntPtr hwndToClear = IntPtr.Zero;
             int clearedCount = 0;
+            bool autoClear = false;
+            List<PendingAlert> clearedSnapshot = null;
 
             lock (_sync)
             {
                 clearedCount = _pending.Count;
+                autoClear = _config.AutoClearWindowsNotification;
+                if (autoClear && clearedCount > 0)
+                {
+                    clearedSnapshot = new List<PendingAlert>(_pending.Count);
+                    for (int i = 0; i < _pending.Count; i++)
+                    {
+                        clearedSnapshot.Add(_pending[i].Clone());
+                    }
+                }
                 _pending.Clear();
                 _snoozeUntilUtc = DateTime.MinValue;
                 hwndToClear = _flashedHwnd;
@@ -251,6 +272,18 @@ namespace PingGuard
             if (hwndToClear != IntPtr.Zero)
             {
                 Win32Focus.FlashTaskbar(hwndToClear, false);
+            }
+
+            if (clearedSnapshot != null)
+            {
+                for (int i = 0; i < clearedSnapshot.Count; i++)
+                {
+                    PendingAlert p = clearedSnapshot[i];
+                    if (!string.IsNullOrEmpty(p.Tag))
+                    {
+                        ChromeToastBridge.RemoveWindowsToast(p.PrimaryId, p.Tag, p.Group);
+                    }
+                }
             }
 
             if (clearedCount > 0)
@@ -315,30 +348,144 @@ namespace PingGuard
             }
         }
 
-        public void FocusBestChromeAndAcknowledge(string originHost, string titleHint)
+        public void ActivateAlertAndAcknowledge(string alertKey)
         {
-            string targetOrigin = originHost;
-            string targetHint = titleHint;
+            PendingAlert target = null;
+            IntPtr hwndToClear = IntPtr.Zero;
+            bool autoClear = false;
 
-            if (string.IsNullOrEmpty(targetOrigin))
+            lock (_sync)
             {
-                lock (_sync)
+                autoClear = _config.AutoClearWindowsNotification;
+                if (_pending.Count > 0)
                 {
-                    PendingAlert top = PickHighestPriorityLocked();
-                    if (top != null)
+                    if (!string.IsNullOrEmpty(alertKey))
                     {
-                        targetOrigin = top.OriginHost;
-                        targetHint = top.Title;
+                        for (int i = 0; i < _pending.Count; i++)
+                        {
+                            if (string.Equals(_pending[i].AlertKey, alertKey, StringComparison.Ordinal))
+                            {
+                                target = _pending[i].Clone();
+                                _pending.RemoveAt(i);
+                                break;
+                            }
+                        }
                     }
+                    if (target == null)
+                    {
+                        PendingAlert top = PickHighestPriorityLocked();
+                        if (top != null)
+                        {
+                            target = top.Clone();
+                            _pending.Remove(top);
+                        }
+                    }
+                }
+
+                if (_pending.Count == 0)
+                {
+                    _snoozeUntilUtc = DateTime.MinValue;
+                    hwndToClear = _flashedHwnd;
+                    _flashedHwnd = IntPtr.Zero;
+                }
+                if (target != null)
+                {
+                    _lastStatusNote = "Opened (" + target.Title + ")";
                 }
             }
 
-            IntPtr hwnd = Win32Focus.FindBestChromeWindow(targetOrigin ?? string.Empty, targetHint ?? string.Empty);
+            if (hwndToClear != IntPtr.Zero)
+            {
+                Win32Focus.FlashTaskbar(hwndToClear, false);
+            }
+
+            if (target != null)
+            {
+                if (autoClear && !string.IsNullOrEmpty(target.Tag))
+                {
+                    ChromeToastBridge.RemoveWindowsToast(target.PrimaryId, target.Tag, target.Group);
+                }
+
+                bool activated = false;
+                string method = string.Empty;
+                if (!string.IsNullOrEmpty(target.LaunchArgs))
+                {
+                    activated = ChromeToastBridge.ActivateChromeNotification(target.PrimaryId, target.LaunchArgs, out method);
+                }
+
+                if (activated)
+                {
+                    WriteLog(string.Format("Activated Chrome notification ({0}) [{1}] {2}",
+                        method, target.OriginHost, target.Title));
+                }
+                else
+                {
+                    IntPtr hwnd = Win32Focus.FindBestChromeWindow(target.OriginHost ?? string.Empty, target.Title ?? string.Empty);
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        Win32Focus.FocusWindow(hwnd);
+                    }
+                    WriteLog(string.Format("Focused Chrome window (fallback) [{0}] {1}",
+                        target.OriginHost, target.Title));
+                }
+
+                RaiseAlertsChanged();
+                RaiseStateChanged();
+            }
+            else
+            {
+                IntPtr hwnd = Win32Focus.FindBestChromeWindow(string.Empty, string.Empty);
+                if (hwnd != IntPtr.Zero)
+                {
+                    Win32Focus.FocusWindow(hwnd);
+                }
+            }
+        }
+
+        public void FocusBestChromeAndAcknowledge(string originHost, string titleHint)
+        {
+            bool hasPending;
+            lock (_sync)
+            {
+                hasPending = _pending.Count > 0;
+            }
+            if (hasPending)
+            {
+                ActivateAlertAndAcknowledge(null);
+                return;
+            }
+
+            IntPtr hwnd = Win32Focus.FindBestChromeWindow(originHost ?? string.Empty, titleHint ?? string.Empty);
             if (hwnd != IntPtr.Zero)
             {
                 Win32Focus.FocusWindow(hwnd);
             }
-            AcknowledgeAll("Opened Chrome");
+        }
+
+        public int ClearWindowsChromeNotifications()
+        {
+            int cleared = 0;
+            if (ChromeToastBridge.ClearAppToasts("Chrome"))
+            {
+                cleared++;
+            }
+            if (Config.WatchChromePwas)
+            {
+                List<WpnHandlerInfo> handlers = WpnSqliteReader.GetChromeHandlers(_dbPath);
+                for (int i = 0; i < handlers.Count; i++)
+                {
+                    string pid = handlers[i].PrimaryId;
+                    if (!string.IsNullOrEmpty(pid) && !string.Equals(pid, "Chrome", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (ChromeToastBridge.ClearAppToasts(pid))
+                        {
+                            cleared++;
+                        }
+                    }
+                }
+            }
+            WriteLog(string.Format("Cleared Chrome Windows Notification Center ({0} handler(s)).", cleared));
+            return cleared;
         }
 
         public void PlayTestSound(AlertCategory category, bool isRepeat)
@@ -800,6 +947,10 @@ namespace PingGuard
             {
                 RecordRecent(toast, category, "Suppressed");
                 WriteLog(string.Format("Suppressed (Chrome active) [{0}] {1}", toast.OriginHost, toast.Title));
+                if (cfg.AutoClearWindowsNotification && !string.IsNullOrEmpty(toast.Tag))
+                {
+                    ChromeToastBridge.RemoveWindowsToast(toast.PrimaryId, toast.Tag, toast.Group);
+                }
                 RaiseStateChanged();
                 return;
             }
@@ -809,6 +960,7 @@ namespace PingGuard
             bool requestPopup = false;
             bool shouldFlash = false;
             string outcome = isSimulation ? "Simulated" : "Pinged";
+            string convKey = BuildConversationKey(toast);
 
             DateTime nowUtc = DateTime.UtcNow;
 
@@ -822,7 +974,7 @@ namespace PingGuard
                     for (int i = _pending.Count - 1; i >= 0; i--)
                     {
                         PendingAlert cand = _pending[i];
-                        if (string.Equals(cand.OriginHost, toast.OriginHost, StringComparison.OrdinalIgnoreCase) &&
+                        if (string.Equals(cand.AlertKey, convKey, StringComparison.Ordinal) &&
                             (nowUtc - cand.LastArrivalUtc).TotalSeconds <= cfg.CoalesceWindowSec)
                         {
                             existing = cand;
@@ -835,6 +987,10 @@ namespace PingGuard
                 {
                     existing.LastArrivalUtc = nowUtc;
                     existing.BurstCount++;
+                    if (!string.IsNullOrEmpty(toast.PrimaryId))
+                    {
+                        existing.PrimaryId = toast.PrimaryId;
+                    }
                     if (!string.IsNullOrEmpty(toast.Title))
                     {
                         existing.Title = toast.Title;
@@ -846,6 +1002,18 @@ namespace PingGuard
                     if (!string.IsNullOrEmpty(toast.OriginUrl))
                     {
                         existing.OriginUrl = toast.OriginUrl;
+                    }
+                    if (!string.IsNullOrEmpty(toast.LaunchArgs))
+                    {
+                        existing.LaunchArgs = toast.LaunchArgs;
+                    }
+                    if (!string.IsNullOrEmpty(toast.Tag))
+                    {
+                        existing.Tag = toast.Tag;
+                    }
+                    if (!string.IsNullOrEmpty(toast.Group))
+                    {
+                        existing.Group = toast.Group;
                     }
 
                     if (existing.Category == AlertCategory.Update && category == AlertCategory.Prompt)
@@ -868,11 +1036,16 @@ namespace PingGuard
                 else
                 {
                     PendingAlert alert = new PendingAlert();
+                    alert.AlertKey = convKey;
+                    alert.PrimaryId = toast.PrimaryId ?? "Chrome";
                     alert.OriginHost = toast.OriginHost;
                     alert.OriginUrl = toast.OriginUrl;
                     alert.ProfileName = toast.ProfileName;
                     alert.Title = toast.Title;
                     alert.Body = toast.Body;
+                    alert.LaunchArgs = toast.LaunchArgs ?? string.Empty;
+                    alert.Tag = toast.Tag ?? string.Empty;
+                    alert.Group = toast.Group ?? string.Empty;
                     alert.Category = category;
                     alert.FirstArrivalUtc = toast.ArrivalUtc;
                     alert.LastArrivalUtc = nowUtc;
@@ -892,6 +1065,11 @@ namespace PingGuard
             }
 
             WriteLog(string.Format("{0} [{1}] ({2}) {3}", outcome, toast.OriginHost, category, toast.Title));
+
+            if (!isSimulation && cfg.AutoClearWindowsNotification && !string.IsNullOrEmpty(toast.Tag))
+            {
+                ChromeToastBridge.RemoveWindowsToast(toast.PrimaryId, toast.Tag, toast.Group);
+            }
 
             if (playSound)
             {
@@ -924,6 +1102,18 @@ namespace PingGuard
             {
                 RaisePopupRequested();
             }
+        }
+
+        public static string BuildConversationKey(ParsedToast toast)
+        {
+            if (toast == null)
+            {
+                return string.Empty;
+            }
+            string host = (toast.OriginHost ?? string.Empty).Trim().ToLowerInvariant();
+            string prof = (toast.ProfileName ?? string.Empty).Trim().ToLowerInvariant();
+            string title = (toast.Title ?? string.Empty).Trim().ToLowerInvariant();
+            return host + "|" + prof + "|" + title;
         }
 
         private void RecordRecent(ParsedToast toast, AlertCategory category, string outcome)

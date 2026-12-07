@@ -9,7 +9,7 @@ Lightweight **Windows-only** native `.NET 4.0` `AnyCPU` tray utility + CLI monit
 1. **Read `.cache/` FIRST**: Open `.cache/codebase_index.md` before scanning `src/` or build scripts.
 2. **Scope searches strictly**: Search only inside `src/`, `.cache/`, `tools/`, `build.ps1`, and `test.ps1`. `.ignore` excludes `dist/` and `docs/*.jpg`/`*.png` from blind scans.
 3. **Read targeted line ranges**: Use exact `sym:Line` slices from `.cache/codebase_index.md` or `rg` hits; skip full-file reads unless `< 200` lines.
-4. **Reuse Before Creating**: Check **Shared Helpers** in `.cache/codebase_index.md` (`Config`, `WpnSqliteReader`, `Win32Focus`, `SoundEngine`) before adding helpers. Reuse `AppConfig.CleanOriginEntry`, `ConfigStore.LoadOrCreate`/`Save`, `WpnSqliteReader.ReadChromeToasts`/`CheckCompatibility`, `ChromeToastParser.Parse`, `Win32Focus.FindBestChromeWindow`/`IsChromeActivelyFocused`, and `SoundEngine.BuildPresetWavBytes`.
+4. **Reuse Before Creating**: Check **Shared Helpers** in `.cache/codebase_index.md` (`Config`, `WpnSqliteReader`, `ChromeToastBridge`, `Win32Focus`, `SoundEngine`) before adding helpers. Reuse `AppConfig.CleanOriginEntry`, `ConfigStore.LoadOrCreate`/`Save`, `WpnSqliteReader.ReadChromeToasts`/`CheckCompatibility`, `ChromeToastParser.Parse`, `ChromeToastBridge.ActivateChromeNotification`/`RemoveWindowsToast`/`ClearAppToasts`, `Win32Focus.FindBestChromeWindow`/`IsChromeActivelyFocused`, and `SoundEngine.BuildPresetWavBytes`.
 5. **Batch parallel calls**: Group independent reads, searches, and edits in one turn; never repeat unchanged reads.
 6. **Refresh cache after source edits**: Run `node tools/refresh_cache.mjs`. Update `.cache/runtime_limits.md` when SQLite, Win32, threading, or compiler rules change.
 
